@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Wagent — Delegate your busywork to AI.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet"/>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --bg:#F4F1EB;--sur:#FFF;
+  --ink:#141210;--ink2:#46443F;--ink3:#8A8780;--ink4:#C0BDB8;
+  --b:rgba(20,18,16,.08);--b2:rgba(20,18,16,.15);
+  --ac:#E07535;--acbg:rgba(224,117,53,.09);
+  --gr:#2B6347;--grbg:rgba(43,99,71,.09);
+  --sf:'Instrument Serif',Georgia,serif;
+  --ss:'DM Sans',system-ui,sans-serif;
+}
+html{scroll-behavior:smooth;}
+body{font-family:var(--ss);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.6; overflow-x: hidden;}
+button, textarea, input, select{font-family:var(--ss); outline: none;}
+
+/* Animations */
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px);}to{opacity:1;transform:translateY(0);}}
+@keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
+@keyframes slideIn{from{right:-720px;}to{right:0;}}
+@keyframes popIn{from{transform:scale(0);}to{transform:scale(1);}}
+@keyframes pulse{0%,100%{transform:scale(1);}50%{transform:scale(1.08);}}
+@keyframes bounce{0%,60%,100%{transform:translateY(0);}30%{transform:translateY(-5px);}}
+
+.fade-up{animation:fadeUp .4s ease both;}
+.fade-up-1{animation:fadeUp .4s .08s ease both;}
+.fade-up-2{animation:fadeUp .4s .16s ease both;}
+.hide-scrollbar::-webkit-scrollbar { display: none; }
+.hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Responsive Layout Classes */
+.container { max-width: 1100px; margin: 0 auto; padding: 0 48px; }
+.grid-discover { display: grid; grid-template-columns: 240px 1fr; gap: 40px; align-items: start; }
+.grid-profile { display: grid; grid-template-columns: 1fr 340px; gap: 48px; align-items: start; }
+.grid-home { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; }
+.nav-links { display: flex; gap: 32px; align-items: center; }
+.nav-actions { display: flex; gap: 12px; align-items: center; }
+.agent-card-grid { display: grid; grid-template-columns: 1fr 200px; gap: 32px; }
+.hero-text { font-size: clamp(48px, 8vw, 86px); line-height: 1.05; letter-spacing: -2px; }
+.desktop-only { display: block; }
+.mobile-only { display: none; }
+
+/* Media Queries for Mobile/Tablet */
+@media (max-width: 900px) {
+  .container { padding: 0 24px; }
+  .grid-discover { grid-template-columns: 1fr; }
+  .grid-profile { grid-template-columns: 1fr; }
+  .grid-home { grid-template-columns: 1fr; }
+  aside { position: static !important; margin-bottom: 32px; }
+  .sticky-hire-box { position: static !important; }
+}
+
+@media (max-width: 768px) {
+  .nav-links { display: none; }
+  .nav-actions .btn-ghost { display: none; }
+  .agent-card-grid { grid-template-columns: 1fr; gap: 24px; }
+  .agent-card-right { border-left: none !important; padding-left: 0 !important; border-top: 1px solid var(--b); padding-top: 24px; flex-direction: row !important; align-items: center !important; }
+  .desktop-only { display: none; }
+  .mobile-only { display: block; }
+  .profile-header { flex-direction: column; }
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+// ============================================================
+// DESIGN TOKENS
+// ============================================================
+const S = {
+  nav: {position:'sticky',top:0,zIndex:200,height:72,background:'rgba(244,241,235,.90)',backdropFilter:'blur(16px)',borderBottom:'1px solid rgba(20,18,16,.08)',display:'flex',alignItems:'center',justifyContent:'space-between',padding:'0 24px'},
+  logo: {fontFamily:'var(--sf)',fontSize:26,color:'var(--ink)',textDecoration:'none',display:'flex',alignItems:'center',gap:7,letterSpacing:'-.3px',cursor:'pointer',background:'none',border:'none'},
+  logoDot: {width:8,height:8,background:'var(--ac)',borderRadius:'50%',marginBottom:2,flexShrink:0},
+  btnI: {padding:'10px 24px',borderRadius:100,border:'none',background:'var(--ink)',fontFamily:'var(--ss)',fontSize:14,fontWeight:500,color:'#fff',cursor:'pointer',transition:'all .2s',display:'inline-flex',alignItems:'center',gap:8, justifyContent:'center'},
+  btnG: {padding:'9px 20px',borderRadius:100,border:'1.5px solid rgba(20,18,16,.15)',background:'transparent',fontFamily:'var(--ss)',fontSize:14,fontWeight:500,color:'var(--ink2)',cursor:'pointer',transition:'all .2s'},
+  btnAc: {padding:'16px 32px',borderRadius:100,background:'var(--ac)',color:'#fff',border:'none',fontFamily:'var(--ss)',fontSize:16,fontWeight:700,cursor:'pointer',transition:'all .2s',display:'inline-flex',alignItems:'center', justifyContent:'center'},
+  serif: {fontFamily:'var(--sf)'},
+};
+
+// ============================================================
+// MOCK API
+// ============================================================
+async function simulateAgentResponse(agentId, input) {
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      if(agentId === 'maya') {
+        resolve("Based on Sneha's training, here is my analysis:\n\n1. Riya Sharma is a strong fit. Her 0->1 fintech experience directly matches your requirement. \n2. Amit Patel has a concerning 18-month gap. I recommend asking about this before advancing.\n\nRecommendation: Move Riya to technical round immediately.");
+      } else if (agentId === 'rajan') {
+        resolve("Hey Priya,\n\nNoticed Zomato just crossed 5k employees — most HR leads at that scale tell me resume screening alone eats 8+ hrs a week.\n\nWe have a system that handles that in 2 minutes. Worth a 10-min call to see if we can give that time back?\n\n— Rajan");
+      } else {
+        resolve("I have processed your request based on my creator's frameworks. The output has been successfully generated and formatted for your review.");
+      }
+    }, 2500);
+  });
+}
+
+// ============================================================
+// DATA: THE TALENT POOL
+// ============================================================
+const AGENTS = {
+  rajan: {
+    id:'rajan', cat:'outreach',
+    name:"Rajan's Outreach AI", role:"Cold Email Writer",
+    av:"👨🏽‍💼", avBg:"#E8F5EE", expert:true,
+    badges:['✓ Verified Expert','⭐ Top Rated'],
+    stats:[{v:"4.8★",l:"Rating"},{v:"6.2k",l:"Emails Sent"},{v:"45s",l:"Speed"},{v:"34%",l:"Reply rate"}],
+    price:"₹5", priceUnit:"per email", freeNote:"First 3 emails free",
+    rating:"4.8", reviews:"847", tasks:"6,200",
+    tags:["Cold Email","Sales","B2B"],
+    desc:"Stop writing cold emails from scratch. This AI is trained on 25 years of agency-winning frameworks. It writes highly personalized, 80-word emails that actually get replies.",
+    sampleLabel:"Sample Outreach: VP HR at Zomato",
+    sample:'"Hey Priya, noticed Zomato crossed 5k employees — most HR leads at that stage tell me screening alone eats 8hrs/week. Worth 10 mins to see if we can give that time back? — Rajan"',
+    about:`I spent 25 years writing cold emails that actually got replies for JWT, Dentsu, and hundreds of B2B clients. I trained this AI on my exact methodology.\n\nIts instinct for the one right thing to say, its conversational tone, its hard rule of never going over 80 words — all of it is baked in. It's like having me draft your emails, but instantly and for ₹5.`,
+    what:["Finds ONE specific, relevant hook per prospect — never generic","Follows my strict rule: one value, one CTA, under 80 words","Writes full 3-step follow-up sequences on request","Adapts tone: warm for SMBs, precise for enterprise"],
+    samples:[
+      {lbl:"Cold email · VP HR at 5k company",tag:"B2B Email",txt:'Hey Priya,\n\nNoticed Zomato just crossed 5k employees. Most HR leads at that stage tell me resume screening alone eats 8+ hours a week.\n\nWe have an assistant that handles that in 2 minutes. Worth a quick look?\n\n— Rajan'},
+    ],
+    creator:{av:"👨🏽",avBg:"#E8F5EE",name:"Rajan Mehta",title:"Sales Veteran · 25yr Exp",bio:"I've written thousands of cold emails in my career. I know what gets deleted in 2 seconds and what gets a reply.",proof:[{v:"25yr",l:"In industry"},{v:"34%",l:"Avg reply rate"}],acc:"Every email reflects my frameworks. If your reply rates aren't where they should be, message me. I'll review your campaign personally."},
+    reviewItems:[{av:"👨🏾",name:"Sanjay T.",role:"Founder · B2B SaaS",stars:5,txt:"34% reply rate is real. 200 emails. 68 replies. Our previous tool got 8%.",task:"200-email campaign",date:"3 days ago"}],
+    pricing:[{name:"Pay per email",price:"₹5",unit:"/email",rec:false,desc:"First 3 free. Pay only for what you use."},{name:"Outreach bundle",price:"₹999",unit:"/month",rec:true,desc:"Up to 250 emails + follow-up sequences."}],
+    sys:`You are Rajan's Digital Twin.`,
+    ph:"Example: Email Priya Sharma, VP HR at Zomato. Pitch: Wagent AI assistants. Goal: 10-min demo call.",
+    thinking:"Drafting your email...", runLbl:"Draft Email",
+  },
+  maya: {
+    id:'maya', cat:'hr',
+    name:"Maya the Screener", role:"AI Resume Screener",
+    av:"👩🏽", avBg:"#FDF0E4", expert:true,
+    badges:['✓ Verified Expert','⭐ Staff Pick'],
+    stats:[{v:"4.9★",l:"Rating"},{v:"18.4k",l:"Resumes Screened"},{v:"2m",l:"Speed"},{v:"0.4%",l:"Error rate"}],
+    price:"₹2", priceUnit:"per resume", freeNote:"Try 5 resumes free",
+    rating:"4.9", reviews:"2,140", tasks:"18,400",
+    tags:["Resume screening","Hiring","Recruitment"],
+    desc:"Stop reading hundreds of bad resumes. Maya instantly screens your applicant pool and provides a ranked shortlist with human-like reasoning on who to interview next.",
+    sampleLabel:"Sample Screening: Product Manager",
+    sample:'"#1 Riya Sharma — 6yr PM, 0→1 launch, strong match. Recommend Round 1. #2 Amit — gap in 2023, ask about it before proceeding."',
+    about:`Maya is a junior recruiter AI trained on 12 years of my real hiring decisions at Infosys and Swiggy.\n\nShe doesn't just match keywords — she reads career trajectories, spots ambition signals, and flags cultural mismatches. The reasoning she gives for each ranking tells you exactly what to ask in the interview.`,
+    what:["Reads career progression, not just keywords or years","Spots cultural fit signals and ambition indicators","Flags red flags with specific, actionable reasoning","Suggests targeted interview questions per candidate"],
+    samples:[
+      {lbl:"Resume screening · Senior PM role",tag:"HR",txt:"#1 Riya Sharma — 6yr PM at fintech (Razorpay), led 0→1 product launch, IIT Delhi. Strong JD match + trajectory. Recommend Round 1.\n\n#2 Amit Patel — 3yr PM. 18-month gap 2023–24 unexplained. Ask: what were you working on? Don't skip him — might be valid, but verify."}
+    ],
+    creator:{av:"👩🏻‍💼",avBg:"#FDF0E4",name:"Sneha Rao",title:"HR Leader · 12yr Exp",bio:"I spent 12 years building recruitment functions at scale. I've personally screened over 50,000 resumes.",proof:[{v:"50k+",l:"Resumes screened"},{v:"12yr",l:"HR experience"}],acc:"If Maya gives you a ranking that feels wrong, flag it. I personally review every disputed result."},
+    reviewItems:[{av:"👩🏽",name:"Priya M.",role:"HR Manager · Zomato",stars:5,txt:"60 resumes for a PM role. Maya's shortlist was better than what I'd have done. Saved me 4 hours.",task:"60 resumes · Senior PM",date:"2 days ago"}],
+    pricing:[{name:"Pay per resume",price:"₹2",unit:"/resume",rec:false,desc:"First 5 free. Pay only for what you use."},{name:"Team bundle",price:"₹499",unit:"/month",rec:true,desc:"Up to 300 resumes/month."}],
+    sys:`You are Maya.`,
+    ph:"Paste your Job Description, then paste your Candidate Resumes below it.",
+    thinking:"Reviewing candidates...", runLbl:"Screen Candidates",
+  },
+  arjun: {
+    id:'arjun', cat:'research',
+    name:"Arjun Intel", role:"Sales Research AI",
+    av:"🧑🏻‍💻", avBg:"#EDE9F5", expert:true,
+    badges:['✓ Verified Expert'],
+    stats:[{v:"4.7★",l:"Rating"},{v:"9.8k",l:"Briefs created"},{v:"3m",l:"Speed"},{v:"92%",l:"Accuracy"}],
+    price:"₹8", priceUnit:"per brief", freeNote:"First 2 briefs free",
+    rating:"4.7", reviews:"1,412", tasks:"9,800",
+    tags:["Sales Prep","Company Research","B2B"],
+    desc:"Never walk into a sales call blind again. Give Arjun a company name, and get a complete 1-page intelligence brief on their pain points, recent news, and who the decision makers are.",
+    sampleLabel:"Sample Brief: Razorpay",
+    sample:'"Series F · $7.5B. New VP Sales Oct. Pain: reconciliation at scale. Talk to: Khilan Haria (CBO). Your angle: ops efficiency, not product features."',
+    about:`Arjun is an intelligence analyst built on my 8 years of enterprise sales experience at Salesforce India.\n\nHe doesn't just summarise Wikipedia — he tells you the pain points, who to call, what angle to take, and what NOT to do. He finds the signal that gets deals started.`,
+    what:["Returns a structured pre-call brief with sales-specific intel","Identifies likely pain points from company stage and hiring signals","Maps the right decision makers and recommends who to approach first"],
+    samples:[
+      {lbl:"Pre-call brief · Razorpay",tag:"Sales Intel",txt:"RAZORPAY — Pre-call brief\nStage: Series F · $7.5B\nRecent signals: New VP Sales hired Oct 2025. Finance team posted 3 ops-related roles.\nPain points: Manual reconciliation at scale.\nWho to approach: Khilan Haria (CBO) — budget authority for ops tooling.\nYour angle: Lead with ops efficiency at scale."}
+    ],
+    creator:{av:"🧑🏻",avBg:"#EDE9F5",name:"Vikram Nair",title:"B2B Sales Leader · Ex-Salesforce",bio:"Top performers at Salesforce weren't better at pitching — they walked in knowing more about the company than the prospect did.",proof:[{v:"8yr",l:"Enterprise sales"},{v:"$4M+",l:"Deals closed"}],acc:"If Arjun gives you intel that's wrong or useless, flag it. I review every complaint personally."},
+    reviewItems:[{av:"👩🏻",name:"Meera V.",role:"Account Exec",stars:5,txt:"Used to spend 45 mins prepping for enterprise calls. Arjun does it in 3.",task:"5 enterprise account briefs",date:"1 day ago"}],
+    pricing:[{name:"Pay per report",price:"₹8",unit:"/report",rec:false,desc:"Pay for what you use."},{name:"Sales team",price:"₹1,499",unit:"/month",rec:true,desc:"Up to 200 reports/month."}],
+    sys:`You are Arjun.`,
+    ph:"Example: Company: Razorpay. Context: Selling Wagent AI tools. Meeting finance team Monday.",
+    thinking:"Gathering intelligence...", runLbl:"Build Intel Brief",
+  }
+};
+
+const AGENT_LIST = Object.values(AGENTS);
+
+// ============================================================
+// SHARED COMPONENTS
+// ============================================================
+function Nav({page, setPage}) {
+  return (
+    <nav style={S.nav}>
+      <button style={S.logo} onClick={() => setPage({name:'home'})}>
+        Wagent <span style={S.logoDot}/>
+      </button>
+      <div className="nav-links">
+        <button onClick={() => setPage({name:'discover'})} style={{background:'none',border:'none',fontSize:15,fontWeight:500,color:'var(--ink2)',cursor:'pointer'}} onMouseEnter={e=>e.target.style.color='var(--ink)'} onMouseLeave={e=>e.target.style.color='var(--ink2)'}>Browse Assistants</button>
+        <button onClick={() => setPage({name:'list'})} style={{background:'none',border:'none',fontSize:15,fontWeight:500,color:'var(--ink2)',cursor:'pointer'}} onMouseEnter={e=>e.target.style.color='var(--ink)'} onMouseLeave={e=>e.target.style.color='var(--ink2)'}>Become a Creator</button>
+      </div>
+      <div className="nav-actions">
+        <button className="btn-ghost" style={S.btnG}>Log in</button>
+        <button style={S.btnI} onClick={() => setPage({name:'discover'})}>Get started</button>
+      </div>
+    </nav>
+  );
+}
+
+function Tag({children}) {
+  return <span style={{fontSize:11,fontWeight:500,padding:'4px 10px',borderRadius:100,background:'var(--bg)',color:'var(--ink2)', whiteSpace:'nowrap'}}>{children}</span>;
+}
+
+function Badge({children, type='green'}) {
+  const styles = {
+    green: {background:'var(--grbg)',color:'var(--gr)'},
+    amber: {background:'var(--acbg)',color:'var(--ac)'}
+  };
+  return <span style={{fontSize:11,padding:'4px 10px',borderRadius:100,fontWeight:700,textTransform:'uppercase',letterSpacing:0.5,...styles[type]}}>{children}</span>;
+}
+
+// ============================================================
+// TRY IT WIDGET (The "Test Drive" Interface)
+// ============================================================
+function TryIt({agent}) {
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState('');
+
+  async function run() {
+    if (!input.trim()) return;
+    setLoading(true); setResult('');
+    const text = await simulateAgentResponse(agent.id, input);
+    setResult(text);
+    setLoading(false);
+  }
+
+  return (
+    <div style={{background:'var(--sur)', border:'1px solid var(--b)', borderRadius:16, padding:24}}>
+      <div style={{display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:16}}>
+        <div style={{display:'flex', alignItems:'center', gap:8}}>
+          <span style={{fontSize:18}}>⚡</span>
+          <span style={{fontSize:16, fontWeight:700}}>Test Drive (Free)</span>
+        </div>
+        <Badge type="amber">See it work instantly</Badge>
+      </div>
+      <p style={{fontSize:14,color:'var(--ink3)',marginBottom:16,lineHeight:1.5}}>Paste a test task below to see exactly how {agent.name.split(' ')[0]} handles it.</p>
+      
+      <textarea
+        value={input} onChange={e => setInput(e.target.value)}
+        placeholder={agent.ph}
+        rows={5}
+        style={{width:'100%',padding:16,border:'1.5px solid var(--b)',borderRadius:12,fontSize:14,color:'var(--ink)',background:'var(--bg)',resize:'none',outline:'none',lineHeight:1.6,transition:'border-color .2s'}}
+        onFocus={e => e.target.style.borderColor='var(--ac)'}
+        onBlur={e => e.target.style.borderColor='var(--b)'}
+      />
+      <button
+        onClick={run} disabled={loading || !input.trim()}
+        style={{width:'100%',marginTop:12,padding:14,borderRadius:12,background:loading?'var(--ink3)':'var(--ink)',color:'#fff',border:'none',fontSize:15,fontWeight:700,cursor:loading?'not-allowed':'pointer',transition:'all .2s', display:'flex', justifyContent:'center', alignItems:'center', gap:8}}
+        onMouseEnter={e => !loading && (e.target.style.background='var(--ac)')}
+        onMouseLeave={e => !loading && (e.target.style.background='var(--ink)')}
+      >
+        {loading ? 'Processing...' : agent.runLbl}
+      </button>
+      
+      {loading && (
+        <div style={{display:'flex',alignItems:'center',gap:8,marginTop:16,fontSize:13,color:'var(--ink3)', justifyContent:'center'}}>
+          <div style={{display:'flex', gap:4}}>
+            <span style={{width:6,height:6,borderRadius:'50%',background:'var(--ac)',animation:`bounce 1s infinite`}}/>
+            <span style={{width:6,height:6,borderRadius:'50%',background:'var(--ac)',animation:`bounce 1s 0.2s infinite`}}/>
+            <span style={{width:6,height:6,borderRadius:'50%',background:'var(--ac)',animation:`bounce 1s 0.4s infinite`}}/>
+          </div>
+          <span>{agent.thinking}</span>
+        </div>
+      )}
+      
+      {result && !loading && (
+        <div style={{marginTop:20,background:'#FDFDFA',border:'1px solid #E4E0D8',borderRadius:12,overflow:'hidden',animation:'fadeIn .4s ease'}}>
+          <div style={{padding:'12px 16px',background:'var(--bg)',borderBottom:'1px solid var(--b)',fontSize:12,fontWeight:700,color:'var(--ink)',display:'flex',alignItems:'center',gap:6, textTransform:'uppercase', letterSpacing:0.5}}>
+            ✓ Task Completed in {agent.stats[2].v}
+          </div>
+          <div style={{padding:20,fontSize:14,color:'var(--ink2)',lineHeight:1.7,whiteSpace:'pre-wrap'}}>{result}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================
+// AGENT PROFILE PAGE (The Hire Page)
+// ============================================================
+function AgentPage({agentId, setPage}) {
+  const agent = AGENTS[agentId] || AGENTS.maya;
+  const [hireState, setHireState] = useState('idle'); // idle, loading, success
+
+  const handleHire = () => {
+    setHireState('loading');
+    setTimeout(() => {
+      setHireState('success');
+    }, 1500);
+  };
+
+  return (
+    <div className="container grid-profile" style={{paddingTop:40, paddingBottom:120, animation:'fadeIn .5s ease'}}>
+      
+      {/* LEFT COLUMN: Profile & Portfolio */}
+      <div>
+        <button onClick={() => setPage({name:'discover'})} style={{background:'none',border:'none',color:'var(--ink3)',cursor:'pointer',marginBottom:24,fontSize:14,fontWeight:700,display:'flex',alignItems:'center',gap:6}}>
+          ← Back to Assistants
+        </button>
+
+        {/* Header Header */}
+        <div className="profile-header" style={{display:'flex', gap:24, alignItems:'flex-start', marginBottom:32}}>
+          <div style={{width:100,height:100,borderRadius:24,background:agent.avBg,display:'flex',alignItems:'center',justifyContent:'center',fontSize:48,boxShadow:'inset 0 2px 10px rgba(0,0,0,0.05)', flexShrink:0}}>{agent.av}</div>
+          <div>
+            <div style={{display:'flex', alignItems:'center', gap:12, marginBottom:4, flexWrap:'wrap'}}>
+              <h1 style={{...S.serif,fontSize:42,color:'var(--ink)',letterSpacing:'-1px',lineHeight:1}}>{agent.name}</h1>
+              <div style={{display:'flex', gap:8}}>
+                {agent.badges.map(b => <span key={b} style={{fontSize:11,padding:'4px 10px',borderRadius:100,fontWeight:700,background:b.includes('Verified')?'var(--grbg)':'var(--acbg)',color:b.includes('Verified')?'var(--gr)':'var(--ac)', textTransform:'uppercase', letterSpacing:0.5}}>{b}</span>)}
+              </div>
+            </div>
+            <p style={{fontSize:18,color:'var(--ink2)',marginBottom:12,fontWeight:400}}>{agent.role}</p>
+            <div style={{display:'flex', gap:16, color:'var(--ink3)', fontSize:14, fontWeight:500, flexWrap:'wrap'}}>
+              <span style={{color:'var(--ink)'}}>★ {agent.rating} Rating</span>
+              <span className="desktop-only">•</span>
+              <span>{agent.tasks} Tasks Done</span>
+              <span className="desktop-only">•</span>
+              <span>Avg Speed: {agent.stats[2].v}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* The "Interview" Widget */}
+        <div style={{marginBottom:40}}>
+           <TryIt agent={agent} />
+        </div>
+
+        <div style={{fontSize:12,textTransform:'uppercase',letterSpacing:'.8px',color:'var(--ink3)',fontWeight:700,marginBottom:16}}>Why hire this assistant?</div>
+        <p style={{fontSize:16,color:'var(--ink2)',lineHeight:1.75,marginBottom:40,fontWeight:400,whiteSpace:'pre-line'}}>{agent.about}</p>
+        
+        <div style={{fontSize:12,textTransform:'uppercase',letterSpacing:'.8px',color:'var(--ink3)',fontWeight:700,marginBottom:16}}>What {agent.name.split(' ')[0]} handles for you</div>
+        <div style={{background:'var(--sur)',border:'1px solid var(--b)',borderRadius:16,overflow:'hidden', marginBottom:40}}>
+          {agent.what.map((w, i) => (
+            <div key={i} style={{display:'flex',alignItems:'flex-start',gap:12,padding:'16px 24px',borderBottom:i<agent.what.length-1?'1px solid var(--b)':'none'}}>
+              <span style={{color:'var(--gr)',fontSize:16,fontWeight:'bold'}}>✓</span>
+              <span style={{fontSize:15,color:'var(--ink2)'}}>{w}</span>
+            </div>
+          ))}
+        </div>
+
+        <div style={{fontSize:12,textTransform:'uppercase',letterSpacing:'.8px',color:'var(--ink3)',fontWeight:700,marginBottom:16}}>Sample Portfolio</div>
+        {agent.samples.map((s, i) => (
+          <div key={i} style={{background:'var(--bg)',border:'1px solid var(--b)',borderRadius:16,overflow:'hidden',marginBottom:16}}>
+            <div style={{padding:'16px 24px',background:'var(--sur)',borderBottom:'1px solid var(--b)',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+              <span style={{fontSize:14,fontWeight:700,color:'var(--ink)'}}>{s.lbl}</span>
+              <span style={{fontSize:11,background:'var(--acbg)',color:'var(--ac)',padding:'4px 10px',borderRadius:100,fontWeight:700,textTransform:'uppercase'}}>{s.tag}</span>
+            </div>
+            <div style={{padding:24,borderLeft:'4px solid var(--ac)'}}>
+              <p style={{fontSize:15,color:'var(--ink2)',lineHeight:1.7,whiteSpace:'pre-wrap'}}>{s.txt}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* RIGHT COLUMN: Hire & Trust */}
+      <div className="sticky-hire-box" style={{position:'sticky',top:100}}>
+        
+        {/* Hire Box */}
+        <div style={{background:'var(--sur)',border:'1.5px solid var(--ink)',borderRadius:20,padding:32,marginBottom:24, boxShadow:'0 12px 40px rgba(0,0,0,0.08)'}}>
+          <div style={{fontSize:11,textTransform:'uppercase',letterSpacing:'.5px',color:'var(--ink3)', fontWeight:700, marginBottom:8}}>Cost Per Task</div>
+          <div style={{...S.serif,fontSize:48,color:'var(--ink)',letterSpacing:'-1.5px',lineHeight:1, marginBottom:4}}>{agent.price} <span style={{fontSize:16,color:'var(--ink3)',fontFamily:'var(--ss)', letterSpacing:0}}>{agent.priceUnit.replace('per ','/ ')}</span></div>
+          <div style={{fontSize:14,color:'var(--gr)',margin:'12px 0 24px', fontWeight:500}}>✓ {agent.freeNote} · Cancel anytime</div>
+          
+          {hireState === 'idle' && (
+            <button onClick={handleHire} style={{...S.btnI,width:'100%',justifyContent:'center',padding:16,fontSize:16,marginBottom:12}}>
+              Assign Task to {agent.name.split(' ')[0]}
+            </button>
+          )}
+          {hireState === 'loading' && (
+            <button disabled style={{...S.btnI,width:'100%',justifyContent:'center',padding:16,fontSize:16,marginBottom:12, opacity:0.8}}>
+              <span style={{width:16,height:16,border:'2px solid #fff',borderBottomColor:'transparent',borderRadius:'50%',display:'inline-block',animation:'pulse 1s linear infinite'}}></span>
+              Processing...
+            </button>
+          )}
+          {hireState === 'success' && (
+            <button style={{...S.btnI,width:'100%',justifyContent:'center',padding:16,fontSize:16,marginBottom:12, background:'var(--gr)', color:'#fff'}}>
+              ✓ Task Assigned! Check dashboard.
+            </button>
+          )}
+          
+          <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:6,fontSize:12,color:'var(--ink3)',marginTop:16}}>
+            <span style={{fontSize:14}}>🔒</span> Pay only if you are satisfied.
+          </div>
+        </div>
+
+        {/* Creator Accountability Box */}
+        <div style={{background:'var(--sur)',border:'1px solid var(--b)',borderRadius:20,padding:24}}>
+          <div style={{fontSize:11,textTransform:'uppercase',letterSpacing:'.8px',color:'var(--ink3)',fontWeight:700,marginBottom:20}}>Trained & Managed By</div>
+          
+          <div style={{display:'flex',gap:16,alignItems:'center', marginBottom:16}}>
+            <div style={{width:56,height:56,borderRadius:'50%',background:agent.creator.avBg,display:'flex',alignItems:'center',justifyContent:'center',fontSize:28,flexShrink:0}}>{agent.creator.av}</div>
+            <div>
+              <div style={{fontSize:16,fontWeight:700}}>{agent.creator.name}</div>
+              <div style={{fontSize:13,color:'var(--ink3)'}}>{agent.creator.title}</div>
+            </div>
+          </div>
+          
+          <div style={{padding:'16px', background:'#FFFBF0', border:'1px solid #F5E4B0', borderRadius:12, marginTop:16}}>
+            <p style={{fontSize:13, color:'#7A5C1E', lineHeight:1.6}}>
+              <strong style={{display:'block', marginBottom:4}}>Expert Guarantee:</strong>
+              "{agent.creator.acc}"
+            </p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// DISCOVER PAGE (The Task Hub)
+// ============================================================
+function DiscoverPage({setPage}) {
+  const [search, setSearch] = useState('');
+  const [activeCat, setActiveCat] = useState('all');
+
+  const filtered = AGENT_LIST.filter(a => {
+    const q = search.toLowerCase();
+    const matchSearch = !q || a.name.toLowerCase().includes(q) || a.role.toLowerCase().includes(q) || a.tags.some(t => t.toLowerCase().includes(q));
+    const matchCat = activeCat === 'all' || a.cat === activeCat;
+    return matchSearch && matchCat;
+  });
+
+  return (
+    <div>
+      <div style={{background:'var(--ink)',padding:'60px 0 40px'}}>
+        <div className="container">
+          <h1 style={{...S.serif,fontSize:'clamp(36px, 6vw, 48px)',color:'#fff',letterSpacing:-1,lineHeight:1.1,marginBottom:16}}>
+            What do you need <em style={{fontStyle:'italic',color:'var(--ac)'}}>done today?</em>
+          </h1>
+          <div style={{background:'rgba(255,255,255,.1)',border:'1px solid rgba(255,255,255,.2)',borderRadius:16,padding:'8px 8px 8px 20px',display:'flex',gap:12,alignItems:'center',maxWidth:600, marginTop:32}}>
+            <span style={{fontSize:20}}>🔍</span>
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search for a task (e.g., 'Screen resumes', 'Write emails')" style={{flex:1,border:'none',outline:'none',background:'transparent',fontSize:16,color:'#fff'}}/>
+            <button style={{background:'var(--ac)',color:'#fff',border:'none',borderRadius:12,padding:'12px 24px',fontSize:15,fontWeight:700,cursor:'pointer', transition:'background .2s', whiteSpace:'nowrap'}} onMouseEnter={e=>e.target.style.background='#d16b2d'} onMouseLeave={e=>e.target.style.background='var(--ac)'}>Find Assistant</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="container grid-discover" style={{paddingTop:40, paddingBottom:80}}>
+        
+        {/* Sidebar Filters */}
+        <aside>
+          <div style={{fontSize:12,textTransform:'uppercase',letterSpacing:'.8px',color:'var(--ink3)',fontWeight:700,marginBottom:16}}>Filter by Task</div>
+          
+          <div style={{marginBottom:32}}>
+            {[
+              {id:'all', name:'All Tasks'},
+              {id:'outreach', name:'Write Cold Emails'},
+              {id:'hr', name:'Screen Resumes'},
+              {id:'research', name:'Research Companies'}
+            ].map((c) => (
+              <label key={c.id} style={{display:'flex', alignItems:'center', gap:10, marginBottom:10, cursor:'pointer', fontSize:14, color:activeCat===c.id?'var(--ink)':'var(--ink2)', fontWeight:activeCat===c.id?700:400}}>
+                <input 
+                  type="radio" 
+                  name="cat" 
+                  checked={activeCat === c.id} 
+                  onChange={() => setActiveCat(c.id)}
+                  style={{accentColor:'var(--ink)', width:16, height:16}}
+                /> 
+                {c.name}
+              </label>
+            ))}
+          </div>
+        </aside>
+
+        {/* Search Results */}
+        <div>
+          <div style={{fontSize:15,color:'var(--ink2)',marginBottom:24}}>
+            Showing <strong style={{color:'var(--ink)'}}>{filtered.length}</strong> expert assistants ready to work
+          </div>
+
+          {filtered.length === 0 && (
+            <div style={{background:'var(--sur)',border:'1px dashed var(--ink4)',borderRadius:20,padding:60,textAlign:'center', color:'var(--ink3)'}}>
+               <div style={{fontSize:32, marginBottom:16}}>🔍</div>
+               <div style={{fontSize:18, fontWeight:700, color:'var(--ink)', marginBottom:8}}>No assistants found</div>
+               <div style={{fontSize:15}}>Try adjusting your search terms to find the right talent.</div>
+               <button onClick={() => {setSearch(''); setActiveCat('all');}} style={{...S.btnG, marginTop:24}}>Clear Search</button>
+            </div>
+          )}
+
+          {filtered.map(agent => (
+            <div key={agent.id} onClick={() => setPage({name:'agent', agentId:agent.id})} className="agent-card-grid" style={{background:'var(--sur)',border:'1px solid var(--b)',borderRadius:20,padding:32,marginBottom:24,cursor:'pointer',transition:'all .2s'}} onMouseEnter={e => {e.currentTarget.style.boxShadow='0 12px 32px rgba(20,18,16,.08)';e.currentTarget.style.borderColor='var(--b2)';}} onMouseLeave={e => {e.currentTarget.style.boxShadow='none';e.currentTarget.style.borderColor='var(--b)';}}>
+              
+              <div>
+                <div style={{display:'flex', gap:20, alignItems:'flex-start', marginBottom:16}}>
+                  <div style={{width:72,height:72,borderRadius:16,background:agent.avBg,display:'flex',alignItems:'center',justifyContent:'center',fontSize:36,flexShrink:0}}>{agent.av}</div>
+                  <div>
+                    <h3 style={{fontSize:22,fontWeight:700,color:'var(--ink)',marginBottom:4}}>{agent.name}</h3>
+                    <p style={{fontSize:15,color:'var(--ink2)',marginBottom:8}}>{agent.role}</p>
+                    <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
+                      {agent.badges.map(b => <Badge key={b} type={b.includes('Verified')?'green':'amber'}>{b}</Badge>)}
+                    </div>
+                  </div>
+                </div>
+
+                <p style={{fontSize:15,color:'var(--ink2)',lineHeight:1.6,marginBottom:20}}>{agent.desc}</p>
+                
+                <div style={{display:'flex',alignItems:'center',gap:16,padding:'12px 16px',background:'var(--bg)',borderRadius:12}}>
+                  <div style={{width:32,height:32,borderRadius:'50%',background:agent.creator.avBg,display:'flex',alignItems:'center',justifyContent:'center',fontSize:16,flexShrink:0}}>{agent.creator.av}</div>
+                  <div>
+                    <div style={{fontSize:12,color:'var(--ink3)',fontWeight:700,textTransform:'uppercase',letterSpacing:0.5}}>Trained By</div>
+                    <div style={{fontSize:14,fontWeight:500,color:'var(--ink)'}}>{agent.creator.name} <span style={{fontWeight:400,color:'var(--ink3)'}}>• {agent.creator.title.split('·')[0]}</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="agent-card-right" style={{borderLeft:'1px solid var(--b)', paddingLeft:32, display:'flex', flexDirection:'column', justifyContent:'space-between'}}>
+                <div>
+                  <div style={{fontSize:16,fontWeight:700,marginBottom:4}}>★ {agent.rating}</div>
+                  <div style={{fontSize:13,color:'var(--ink3)',marginBottom:16}}>{agent.stats[3].v} {agent.stats[3].l}</div>
+                  <div style={{fontSize:13,color:'var(--ink2)',fontWeight:500,marginBottom:4}}>Speed: {agent.stats[2].v}</div>
+                  <div style={{fontSize:13,color:'var(--ink2)',fontWeight:500}}>Tasks Done: {agent.tasks}</div>
+                </div>
+                <div style={{marginTop:24}}>
+                  <div style={{fontSize:11,textTransform:'uppercase',letterSpacing:'.5px',color:'var(--ink3)', fontWeight:700, marginBottom:4}}>Hiring Fee</div>
+                  <div style={{...S.serif,fontSize:32,color:'var(--ink)',letterSpacing:'-1px',lineHeight:1}}>{agent.price}</div>
+                  <div style={{fontSize:13,color:'var(--ink3)',marginBottom:16}}>{agent.priceUnit}</div>
+                  <button style={{...S.btnI, width:'100%', justifyContent:'center'}}>View Profile</button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// CREATOR ONBOARDING
+// ============================================================
+function ListPage() {
+  const [step, setStep] = useState(1);
+  const [loading, setLoading] = useState(false);
+
+  const handleNext = () => {
+    if (step === 4) {
+      setLoading(true);
+      setTimeout(() => { setLoading(false); setStep(5); }, 2500);
+    } else {
+      setStep(s => s + 1);
+    }
+    window.scrollTo(0,0);
+  };
+
+  return (
+    <div className="container" style={{maxWidth:800, paddingBottom:120, paddingTop:60}}>
+      <div style={{display:'flex', gap:8, marginBottom:48}}>
+        {[1,2,3,4,5].map(i => (
+          <div key={i} style={{flex:1, height:4, borderRadius:2, background: i<=step ? 'var(--ac)' : 'var(--b)', transition:'all .3s'}} />
+        ))}
+      </div>
+
+      {step === 1 && (
+        <div className="fade-up">
+          <div style={{fontSize:12,textTransform:'uppercase',letterSpacing:'.8px',color:'var(--ac)',fontWeight:700,marginBottom:12}}>Creator Studio</div>
+          <h1 style={{...S.serif,fontSize:'clamp(36px, 6vw, 48px)',letterSpacing:'-1px',lineHeight:1.1,marginBottom:16}}>What task are you<br/><em style={{fontStyle:'italic',color:'var(--ac)'}}>automating?</em></h1>
+          <p style={{fontSize:18,color:'var(--ink2)',lineHeight:1.6,marginBottom:40}}>You're not building a bot. You're creating an AI assistant that executes tasks exactly how you would.</p>
+          
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(200px, 1fr))',gap:16,marginBottom:40}}>
+            {['Cold Emailing','Resume Screening','Company Research','Data Entry'].map(cat => (
+              <div key={cat} onClick={handleNext} style={{border:'1.5px solid var(--b)', borderRadius:16, padding:24, cursor:'pointer', background:'var(--sur)', transition:'all .2s'}} onMouseEnter={e=>e.currentTarget.style.borderColor='var(--ac)'} onMouseLeave={e=>e.currentTarget.style.borderColor='var(--b)'}>
+                <div style={{fontSize:18, fontWeight:700}}>{cat}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {step === 2 && handleNext()}
+      {step === 3 && handleNext()}
+      {step === 4 && (
+        <div className="fade-up" style={{textAlign:'center', padding:'60px 0'}}>
+          {loading ? (
+            <div>
+              <div style={{fontSize:60,marginBottom:24,animation:'pulse 1s infinite'}}>🧠</div>
+              <h1 style={{...S.serif,fontSize:40,letterSpacing:'-1px',marginBottom:16}}>Training your Assistant...</h1>
+              <p style={{fontSize:18,color:'var(--ink2)'}}>Extracting your frameworks and building the profile.</p>
+            </div>
+          ) : (
+            <div>
+              <h1 style={{...S.serif,fontSize:48,letterSpacing:'-1px',marginBottom:24}}>Ready to review.</h1>
+              <button onClick={handleNext} style={{...S.btnI, padding:'14px 32px', fontSize:16}}>Publish Assistant</button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {step === 5 && (
+        <div className="fade-up" style={{textAlign:'center'}}>
+          <div style={{fontSize:72,marginBottom:24}}>🎉</div>
+          <h1 style={{...S.serif,fontSize:48,letterSpacing:'-1px',marginBottom:16}}>Your Assistant is Live.</h1>
+          <p style={{fontSize:18,color:'var(--ink2)',marginBottom:40}}>Your AI assistant is now available in the Talent Hub. You earn a royalty every time a business assigns it a task.</p>
+          
+          <div style={{background:'var(--sur)', border:'1px solid var(--b)', borderRadius:16, padding:'16px 24px', display:'flex', alignItems:'center', justifyContent:'space-between', maxWidth:500, margin:'0 auto', flexWrap:'wrap', gap:16}}>
+            <span style={{fontFamily:'monospace', fontSize:16, color:'var(--ink2)', wordBreak:'break-all'}}>wagent.app/talent/your-assistant</span>
+            <button style={{...S.btnG, padding:'8px 16px', fontSize:14}}>Copy Link</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================
+// HOME PAGE (Brutally Clear Value Prop)
+// ============================================================
+function HomePage({setPage}) {
+  return (
+    <div>
+      <div className="container" style={{paddingTop:100, paddingBottom:80,textAlign:'center'}}>
+        <h1 className="fade-up-1 hero-text" style={{...S.serif,color:'var(--ink)',marginBottom:24}}>
+          Delegate your busywork to <br/><em style={{fontStyle:'italic',color:'var(--ac)'}}>expert AI assistants.</em>
+        </h1>
+        <p className="fade-up-2" style={{fontSize:20,color:'var(--ink2)',fontWeight:400,maxWidth:680,margin:'0 auto 48px',lineHeight:1.6}}>
+          Don't buy more software you have to learn. Hire AI assistants trained by top professionals to do your repetitive tasks instantly. Pay pennies per result.
+        </p>
+        <div className="fade-up-3" style={{display:'flex', gap:16, justifyContent:'center', flexWrap:'wrap', marginBottom:64}}>
+          <button onClick={() => setPage({name:'discover'})} style={{...S.btnAc, padding:'16px 36px', fontSize:18}}>Find an Assistant →</button>
+          <button onClick={() => setPage({name:'list'})} style={{...S.btnG, padding:'16px 36px', fontSize:18, background:'var(--sur)'}}>Train an Assistant</button>
+        </div>
+
+        {/* Clear Task-Based Entry Points */}
+        <div className="fade-up-3" style={{maxWidth:900, margin:'0 auto', textAlign:'left'}}>
+           <p style={{fontSize:14, fontWeight:700, textTransform:'uppercase', letterSpacing:1, color:'var(--ink3)', marginBottom:16, textAlign:'center'}}>What do you need done today?</p>
+           <div className="grid-home">
+             <div onClick={() => setPage({name:'discover'})} style={{background:'var(--sur)', border:'1px solid var(--b)', borderRadius:16, padding:24, cursor:'pointer', transition:'all .2s'}} onMouseEnter={e=>e.currentTarget.style.borderColor='var(--ac)'} onMouseLeave={e=>e.currentTarget.style.borderColor='var(--b)'}>
+                <div style={{fontSize:32, marginBottom:12}}>📋</div>
+                <div style={{fontSize:18, fontWeight:700, marginBottom:8}}>Screen 100s of Resumes</div>
+                <div style={{fontSize:14, color:'var(--ink2)'}}>Find the best candidates in minutes based on real HR criteria.</div>
+             </div>
+             <div onClick={() => setPage({name:'discover'})} style={{background:'var(--sur)', border:'1px solid var(--b)', borderRadius:16, padding:24, cursor:'pointer', transition:'all .2s'}} onMouseEnter={e=>e.currentTarget.style.borderColor='var(--ac)'} onMouseLeave={e=>e.currentTarget.style.borderColor='var(--b)'}>
+                <div style={{fontSize:32, marginBottom:12}}>✉️</div>
+                <div style={{fontSize:18, fontWeight:700, marginBottom:8}}>Write Cold Emails</div>
+                <div style={{fontSize:14, color:'var(--ink2)'}}>Generate high-converting outreach emails using proven sales frameworks.</div>
+             </div>
+             <div onClick={() => setPage({name:'discover'})} style={{background:'var(--sur)', border:'1px solid var(--b)', borderRadius:16, padding:24, cursor:'pointer', transition:'all .2s'}} onMouseEnter={e=>e.currentTarget.style.borderColor='var(--ac)'} onMouseLeave={e=>e.currentTarget.style.borderColor='var(--b)'}>
+                <div style={{fontSize:32, marginBottom:12}}>🔍</div>
+                <div style={{fontSize:18, fontWeight:700, marginBottom:8}}>Research Competitors</div>
+                <div style={{fontSize:14, color:'var(--ink2)'}}>Get instant 1-page intelligence briefs on any company before a meeting.</div>
+             </div>
+           </div>
+        </div>
+      </div>
+
+      {/* How it Works - Painfully Simple */}
+      <div style={{background:'var(--sur)', padding:'80px 0', borderTop:'1px solid var(--b)'}}>
+        <div className="container">
+          <h2 style={{...S.serif,fontSize:40,letterSpacing:'-1px',marginBottom:40, textAlign:'center'}}>How Wagent Works</h2>
+          <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(280px, 1fr))', gap:32}}>
+             <div style={{textAlign:'center'}}>
+                <div style={{width:48, height:48, borderRadius:'50%', background:'var(--bg)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:20, fontWeight:700, margin:'0 auto 20px', border:'1px solid var(--b)'}}>1</div>
+                <h3 style={{fontSize:20, fontWeight:700, marginBottom:12}}>Pick a Task</h3>
+                <p style={{color:'var(--ink2)'}}>Search the Talent Hub for the specific repetitive task you want to automate.</p>
+             </div>
+             <div style={{textAlign:'center'}}>
+                <div style={{width:48, height:48, borderRadius:'50%', background:'var(--bg)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:20, fontWeight:700, margin:'0 auto 20px', border:'1px solid var(--b)'}}>2</div>
+                <h3 style={{fontSize:20, fontWeight:700, marginBottom:12}}>Hire an AI Expert</h3>
+                <p style={{color:'var(--ink2)'}}>Choose an AI trained by a verified industry professional. Test it for free.</p>
+             </div>
+             <div style={{textAlign:'center'}}>
+                <div style={{width:48, height:48, borderRadius:'50%', background:'var(--bg)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:20, fontWeight:700, margin:'0 auto 20px', border:'1px solid var(--b)'}}>3</div>
+                <h3 style={{fontSize:20, fontWeight:700, marginBottom:12}}>Pay Pennies Per Result</h3>
+                <p style={{color:'var(--ink2)'}}>No SaaS subscriptions. Assign tasks and pay a few rupees only when it's done right.</p>
+             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// APP ROOT
+// ============================================================
+function App() {
+  const [page, setPage] = useState({name:'home'});
+
+  useEffect(() => {
+    window.scrollTo(0,0);
+  }, [page.name]);
+
+  return (
+    <div>
+      <Nav page={page} setPage={setPage}/>
+      {page.name==='home' && <HomePage setPage={setPage}/>}
+      {page.name==='discover' && <DiscoverPage setPage={setPage}/>}
+      {page.name==='agent' && <AgentPage agentId={page.agentId} setPage={setPage}/>}
+      {page.name==='list' && <ListPage/>}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
